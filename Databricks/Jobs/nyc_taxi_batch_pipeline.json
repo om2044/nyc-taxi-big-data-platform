@@ -1,0 +1,58 @@
+{
+  "name": "NYC Taxi Batch Pipeline",
+  "timeout_seconds": 0,
+  "max_concurrent_runs": 1,
+  "email_notifications": {
+    "no_alert_for_skipped_runs": false
+  },
+  "webhook_notifications": {},
+  "queue": {
+    "enabled": true
+  },
+  "performance_target": "PERFORMANCE_OPTIMIZED",
+  "tasks": [
+    {
+      "task_key": "bronze_ingestion",
+      "depends_on": [],
+      "run_if": "ALL_SUCCESS",
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {},
+      "disabled": false,
+      "notebook_task": {
+        "notebook_path": "/Workspace/<WORKSPACE_PREFIX>/Databricks/Notebooks/1_bronze_ingestion",
+        "source": "WORKSPACE"
+      }
+    },
+    {
+      "task_key": "silver_transformation",
+      "depends_on": [
+        { "task_key": "bronze_ingestion" }
+      ],
+      "run_if": "ALL_SUCCESS",
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {},
+      "disabled": false,
+      "notebook_task": {
+        "notebook_path": "/Workspace/<WORKSPACE_PREFIX>/Databricks/Notebooks/2_silver_transformation",
+        "source": "WORKSPACE"
+      }
+    },
+    {
+      "task_key": "gold_analytics",
+      "depends_on": [
+        { "task_key": "silver_transformation" }
+      ],
+      "run_if": "ALL_SUCCESS",
+      "timeout_seconds": 0,
+      "email_notifications": {},
+      "webhook_notifications": {},
+      "disabled": false,
+      "notebook_task": {
+        "notebook_path": "/Workspace/<WORKSPACE_PREFIX>/Databricks/Notebooks/3_gold_analytics",
+        "source": "WORKSPACE"
+      }
+    }
+  ]
+}
