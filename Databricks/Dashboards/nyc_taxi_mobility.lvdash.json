@@ -1,0 +1,1165 @@
+{
+  "datasets": [
+    {
+      "name": "317138d9",
+      "displayName": "taxi demand",
+      "queryLines": [
+        "SELECT\r\n",
+        "    g.pickup_date,\r\n",
+        "    g.pickup_hour,\r\n",
+        "    d.day_name,\r\n",
+        "    d.day_of_week,\r\n",
+        "    d.is_weekend,\r\n",
+        "    z.zone_id,\r\n",
+        "    z.zone_name AS pickup_zone,\r\n",
+        "    z.borough,\r\n",
+        "    g.trip_count,\r\n",
+        "    g.recorded_total_amount,\r\n",
+        "    g.avg_distance,\r\n",
+        "    g.avg_duration\r\n",
+        "FROM workspace.nyc_taxi.gold_demand_by_hour AS g\r\n",
+        "JOIN workspace.nyc_taxi.dim_zone AS z\r\n",
+        "    ON g.pickup_zone_id = z.zone_id\r\n",
+        "JOIN workspace.nyc_taxi.dim_date AS d\r\n",
+        "    ON g.pickup_date = d.date_key;"
+      ],
+      "columns": [
+        {
+          "displayName": "Weighted Avg Distance",
+          "description": "Trip-weighted average distance in miles: SUM(avg_distance * trip_count) / SUM(trip_count). Avoids averaging pre-aggregated averages.",
+          "expression": "SUM(`avg_distance` * `trip_count`) / SUM(`trip_count`)"
+        },
+        {
+          "displayName": "Weighted Avg Duration",
+          "description": "Trip-weighted average duration in minutes: SUM(avg_duration * trip_count) / SUM(trip_count). Avoids averaging pre-aggregated averages.",
+          "expression": "SUM(`avg_duration` * `trip_count`) / SUM(`trip_count`)"
+        }
+      ]
+    },
+    {
+      "name": "taxi_od_pairs",
+      "displayName": "Taxi OD Pairs",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT\n  CONCAT(pz.zone_name, ' → ', dz.zone_name) AS od_pair,\n  pz.zone_name AS pickup_zone,\n  pz.borough AS borough,\n  dz.zone_name AS dropoff_zone,\n  o.trip_count AS trip_count,\n  o.recorded_total_amount AS recorded_total_amount\nFROM workspace.nyc_taxi.gold_od_pairs AS o JOIN workspace.nyc_taxi.dim_zone AS pz ON o.pickup_zone_id = pz.zone_id JOIN workspace.nyc_taxi.dim_zone AS dz ON o.dropoff_zone_id = dz.zone_id\n",
+        "dimensions": [
+          {
+            "name": "od_pair",
+            "displayName": "Origin → Destination",
+            "expr": "od_pair"
+          },
+          {
+            "name": "pickup_zone",
+            "displayName": "Pickup Zone",
+            "expr": "pickup_zone"
+          },
+          {
+            "name": "borough",
+            "displayName": "Pickup Borough",
+            "expr": "borough"
+          },
+          {
+            "name": "dropoff_zone",
+            "displayName": "Dropoff Zone",
+            "expr": "dropoff_zone"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Total Trips",
+            "expr": "SUM(trip_count)"
+          },
+          {
+            "name": "Recorded Total Amount",
+            "expr": "SUM(recorded_total_amount)"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "7f843b39",
+      "displayName": "Taxi Mobility Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "ac29faa5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {}
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total_trips",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "sum(trip_count)",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Total Trips"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(trip_count)",
+                  "format": {
+                    "abbreviation": "none",
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_avg_distance",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "measure(Weighted Avg Distance)",
+                      "expression": "MEASURE(`Weighted Avg Distance`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Average Trip Distance (miles)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Weighted Avg Distance)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "exact"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_avg_duration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "measure(Weighted Avg Duration)",
+                      "expression": "MEASURE(`Weighted Avg Duration`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Average Trip Duration (minutes)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "measure(Weighted Avg Duration)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "exact"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_total_amount",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "sum(recorded_total_amount)",
+                      "expression": "SUM(`recorded_total_amount`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Recorded Total Amount (USD)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(recorded_total_amount)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-currency"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 3,
+            "width": 3,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_weekday_demand",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "day_name",
+                      "expression": "`day_name`"
+                    },
+                    {
+                      "name": "sum(trip_count)",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Trip Demand by Day of Week"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "day_name",
+                  "displayName": "Day of Week",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                        "Sunday"
+                      ]
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(trip_count)",
+                  "displayName": "Trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 14,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "heatmap_weekday_hour",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "sum(trip_count)",
+                      "expression": "SUM(`trip_count`)"
+                    },
+                    {
+                      "name": "pickup_hour",
+                      "expression": "`pickup_hour`"
+                    },
+                    {
+                      "name": "day_name",
+                      "expression": "`day_name`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Demand Heatmap: Weekday × Pickup Hour"
+              },
+              "version": 3,
+              "widgetType": "heatmap",
+              "encodings": {
+                "x": {
+                  "fieldName": "pickup_hour",
+                  "displayName": "Pickup Hour",
+                  "scale": {
+                    "sort": {
+                      "by": "natural-order"
+                    },
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "day_name",
+                  "displayName": "Day of Week",
+                  "scale": {
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "Monday",
+                        "Tuesday",
+                        "Wednesday",
+                        "Thursday",
+                        "Friday",
+                        "Saturday",
+                        "Sunday"
+                      ]
+                    },
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "sum(trip_count)",
+                  "displayName": "Trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_borough_distribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    },
+                    {
+                      "name": "sum(trip_count)",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ],
+                  "filters": [
+                    {
+                      "expression": "`borough` NOT IN ('N/A', 'Unknown')"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Trip Distribution by Pickup Borough",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "borough",
+                  "displayName": "Borough",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "sum(trip_count)"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(trip_count)",
+                  "displayName": "Trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 27,
+            "width": 5,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_top10_zones",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "pickup_zone",
+                      "expression": "`pickup_zone`"
+                    },
+                    {
+                      "name": "sum(trip_count)",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ],
+                  "disaggregated": false,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top 10 Pickup Zones by Trips"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "pickup_zone",
+                  "displayName": "Pickup Zone",
+                  "scale": {
+                    "categorySize": {
+                      "number": 10,
+                      "type": "number-of-categories"
+                    },
+                    "type": "categorical",
+                    "sort": {
+                      "by": "measure-reversed",
+                      "measure": {
+                        "fieldName": "sum(trip_count)"
+                      }
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(trip_count)",
+                  "displayName": "Trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 27,
+            "width": 7,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_top10_od_pairs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "taxi_od_pairs",
+                  "fields": [
+                    {
+                      "name": "measure(Total Trips)",
+                      "expression": "MEASURE(`Total Trips`)"
+                    },
+                    {
+                      "name": "od_pair",
+                      "expression": "`od_pair`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top 10 Origin-Destination Pairs"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "measure(Total Trips)",
+                  "displayName": "Trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "od_pair",
+                  "displayName": "Origin → Destination",
+                  "scale": {
+                    "categorySize": {
+                      "number": 10,
+                      "type": "number-of-categories"
+                    },
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_pickup_date",
+            "queries": [
+              {
+                "name": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_pickup_date",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "pickup_date",
+                      "expression": "`pickup_date`"
+                    },
+                    {
+                      "name": "pickup_date_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Pickup Date Range"
+              },
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "pickup_date",
+                    "queryName": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_pickup_date"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_borough",
+            "queries": [
+              {
+                "name": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_borough",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    },
+                    {
+                      "name": "borough_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edee85631406b583b81b08261035_borough",
+                "query": {
+                  "datasetName": "taxi_od_pairs",
+                  "fields": [
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    },
+                    {
+                      "name": "borough_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Pickup Borough"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "borough",
+                    "queryName": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_borough"
+                  },
+                  {
+                    "fieldName": "borough",
+                    "queryName": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edee85631406b583b81b08261035_borough"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_zone",
+            "queries": [
+              {
+                "name": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_pickup_zone",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "pickup_zone",
+                      "expression": "`pickup_zone`"
+                    },
+                    {
+                      "name": "pickup_zone_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edee85631406b583b81b08261035_pickup_zone",
+                "query": {
+                  "datasetName": "taxi_od_pairs",
+                  "fields": [
+                    {
+                      "name": "pickup_zone",
+                      "expression": "`pickup_zone`"
+                    },
+                    {
+                      "name": "pickup_zone_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Pickup Zone"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "pickup_zone",
+                    "queryName": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_pickup_zone"
+                  },
+                  {
+                    "fieldName": "pickup_zone",
+                    "queryName": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edee85631406b583b81b08261035_pickup_zone"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_weekday",
+            "queries": [
+              {
+                "name": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_day_name",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "day_name",
+                      "expression": "`day_name`"
+                    },
+                    {
+                      "name": "day_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "scale": {
+                "sort": {
+                  "by": "custom-order",
+                  "orderedValues": [
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday"
+                  ]
+                },
+                "type": "categorical"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Day of Week",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "day_name",
+                    "queryName": "dashboards/01f1edeacbfc1dc0b6505cad13fc14f4/datasets/01f1edebef521a74af50b14bfd080dde_day_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "header_temporal",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Temporal Demand Analysis"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "line_daily_demand",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "pickup_date",
+                      "expression": "`pickup_date`"
+                    },
+                    {
+                      "name": "sum(trip_count)",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Daily Trip Demand"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "pickup_date",
+                  "displayName": "pickup_date",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(trip_count)",
+                  "displayName": "Trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_hourly_demand",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "317138d9",
+                  "fields": [
+                    {
+                      "name": "pickup_hour",
+                      "expression": "`pickup_hour`"
+                    },
+                    {
+                      "name": "sum(trip_count)",
+                      "expression": "SUM(`trip_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Hourly Trip Demand"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "pickup_hour",
+                  "displayName": "Pickup Hour",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(trip_count)",
+                  "displayName": "Trips",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "pickup_hour",
+                  "displayName": "Pickup Hour",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "header_geographic",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## Geographic Demand Analysis"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#ECEDEF",
+        "dark": "#1B1D21"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#232629"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#232629"
+      },
+      "selectionColor": {
+        "light": "#F7B500",
+        "dark": "#F7B500"
+      },
+      "visualizationColors": [
+        "#F7B500",
+        "#2375A8",
+        "#52A870",
+        "#C85070",
+        "#C89930",
+        "#7B5EA7"
+      ],
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED",
+      "widgetPadding": 12,
+      "widgetMargin": 8,
+      "widgetCornerRadius": 8,
+      "widgetShadow": 10,
+      "continuousGradient": {
+        "lightMode": {
+          "customSequential": {
+            "start": "#FFFBEB",
+            "end": "#F7B500"
+          }
+        },
+        "darkMode": {
+          "customSequential": {
+            "start": "#3A2F10",
+            "end": "#F7B500"
+          }
+        }
+      },
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Arial",
+          "fontColor": {
+            "light": "#1F2328",
+            "dark": "#E6E8EA"
+          }
+        },
+        "widgetTitle": {
+          "fontFamily": "Arial",
+          "fontColor": {
+            "light": "#1F2328",
+            "dark": "#E6E8EA"
+          },
+          "fontWeight": 600
+        }
+      },
+      "gridLineColor": {
+        "light": "#E1E4E8",
+        "dark": "#33383D"
+      },
+      "axisLineColor": {
+        "light": "#C8CCD2",
+        "dark": "#4A5058"
+      }
+    },
+    "applyModeEnabled": false
+  }
+}
