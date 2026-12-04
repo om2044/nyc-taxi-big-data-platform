@@ -1,143 +1,177 @@
 # NYC Taxi Big Data Platform
 
-## Overview
+A Databricks lakehouse portfolio project that turns NYC Yellow Taxi trip data into validated analytical tables and an interactive mobility dashboard.
 
-An end-to-end Data Engineering project built around New York City Yellow Taxi trip data.
+**Status:** operational batch MVP, validated on January 2025. Source acquisition and RAW upload remain manual.
 
-The objective is to design and implement a reliable, scalable, and maintainable data platform using modern Data Engineering technologies.
+## Validated Results
 
-The project follows a **Databricks-first Lakehouse architecture**, combining distributed data processing, transactional storage, data quality, workflow orchestration, and analytics.
+| Metric | Result |
+|---|---:|
+| Bronze records | 3,475,226 |
+| Accepted Silver records | 3,471,789 |
+| Quarantined records | 3,437 |
+| Acceptance rate | Approximately 99.901% |
+| Silver quality rules | 11 |
+| Gold tables | 6: two dimensions, one fact, three aggregates |
+| Average accepted trip distance | 3.09 miles |
+| Average distance before outlier filtering | 5.86 miles |
+| Average accepted trip duration | 14.61 minutes |
+| Successful Lakeflow tasks | 3 |
+| Observed Serverless workflow duration | Approximately 2.6 minutes |
 
-Development is incremental, with an emphasis on practical implementation, testing, reproducibility, and documentation.
+Record reconciliation passed across all layers. Batch reprocessing did not increase record counts. The interactive AI/BI dashboard was created and published.
+
+The workflow duration describes one validated run; it is not a general performance benchmark.
 
 ## Architecture
 
-The target data pipeline follows the Medallion Architecture:
-
-```text
-NYC Taxi & Limousine Commission
-             |
-             v
-      RAW / Landing
-   Unity Catalog Volume
-             |
-             v
-      BRONZE / Delta
-    Raw ingested records
-             |
-             v
-      SILVER / Delta
-   Cleaned and validated data
-             |
-             v
-       GOLD / Delta
-    Analytics-ready datasets
-             |
-             v
-      Databricks SQL
-       AI/BI Dashboard
+```mermaid
+flowchart TD
+    TLC["NYC TLC Parquet"] --> ING["Local Python ingestion<br/>Validation, SHA-256 and manifest"]
+    ING --> UP["Manual upload"]
+    Z["TLC taxi zone CSV"] --> UP
+    UP --> RAW["RAW Unity Catalog Volume"]
+    subgraph JOB["Lakeflow Job: manually triggered"]
+        B["Bronze: source records and metadata"]
+        S["Silver: normalization and 11 quality rules"]
+        Q["Quarantine: rejected records and reasons"]
+        G["Gold: dimensions, fact and aggregates"]
+        B --> S
+        S -->|Accepted| G
+        S -->|Rejected| Q
+    end
+    RAW --> B
+    RAW -->|Zone reference| G
+    G --> SQL["Databricks SQL"]
+    SQL --> BI["Published AI/BI dashboard"]
 ```
 
-Apache Spark handles data transformations, Delta Lake provides transactional table management, Unity Catalog governs data assets, and Lakeflow Jobs orchestrates the pipeline.
+## Technology and Data
 
-For detailed architecture decisions, see [Architecture V1](docs/architecture/architecture-v1.md).
+**Stack:** Python standard library, Apache Spark, PySpark, Spark SQL, Parquet, Delta Lake, Unity Catalog, Lakeflow Jobs, Databricks SQL, AI/BI Dashboards, Git and GitHub.
 
-## Technology Stack
+**Environment:** Databricks Free Edition with Serverless compute.
 
-| Category | Technologies |
+**Source:** public NYC TLC Yellow Taxi trips, `yellow_tripdata_2025-01.parquet`, plus `taxi_zone_lookup.csv`. Obtain both from the official [NYC TLC Trip Record Data page](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page). Source files and generated manifests are excluded from version control.
+
+## Layers, Quality and Reprocessing
+
+| Layer | Responsibility |
 |---|---|
-| Cloud Data Platform | Databricks |
-| Processing | Apache Spark, PySpark, Spark SQL |
-| Storage | Parquet, Delta Lake |
-| Data Governance | Unity Catalog |
-| Orchestration | Lakeflow Jobs |
-| Analytics | Databricks SQL, AI/BI Dashboards |
-| Version Control | Git, GitHub |
-| Development | Python, SQL |
+| RAW | Preserve source Parquet, manifest and zone reference CSV |
+| Bronze | Preserve source records and add file, ingestion timestamp, batch and period metadata |
+| Silver | Normalize types, derive duration and retain records accepted by 11 rules |
+| Quarantine | Preserve rejected records with quality status and rejection reasons |
+| Gold | Publish six dimensional and analytical Delta tables |
 
-### Planned Extensions
+Silver checks timestamps, duration, distance, amount, passenger counts, location identifiers and source-period consistency. Thresholds and all 11 rejection reasons are detailed in the [architecture documentation](docs/architecture/architecture-v1.md).
 
-- Apache Airflow for external orchestration.
-- dbt Core for SQL transformations and data modeling.
-- GitHub Actions for CI/CD.
-- Automated data quality tests.
-- MLflow and Spark MLlib for machine learning experiments.
-- Performance benchmarking and optimization.
+Timestamps are treated as New York local time using `timestamp_ntz`. Negative monetary amounts within the threshold are retained; recorded amounts are not automatically revenue.
 
-These components will be integrated progressively after validation.
+Bronze, Silver and Quarantine replace the processed month with Delta `replaceWhere` on `source_year_month`. Gold uses full refresh with `CREATE OR REPLACE TABLE`.
 
-## Data Source
+Bronze and Silver assertions enforce RAW-to-Bronze and Bronze-to-Silver-plus-Quarantine count checks. Gold SQL queries compare Silver, fact and aggregate trip totals as diagnostics; mismatches do not automatically fail the Job.
 
-The project uses publicly available Yellow Taxi trip records from the New York City Taxi and Limousine Commission (TLC).
+The source has no unique trip identifier. Potential source duplicates are preserved; validated idempotency concerns batch reprocessing.
 
-Official source: https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page
+## Gold Model
 
-The initial dataset is `yellow_tripdata_2025-01.parquet`.
-
-The pipeline is designed to support additional monthly datasets.
-
-Large source datasets are not stored in this GitHub repository.
-
-## Data Organization
-
-The initial Databricks resources are:
-
-| Object | Name |
+| Tables | Purpose |
 |---|---|
-| Unity Catalog Catalog | `workspace` |
-| Schema | `nyc_taxi` |
-| Managed Volume | `raw_data` |
-| Test Delta Table | `smoke_test_delta` |
+| `dim_zone`, `dim_date` | Taxi geography and pickup-date attributes |
+| `fact_trips` | Accepted trips, measures, dimension keys and batch metadata |
+| `gold_demand_by_hour`, `gold_demand_by_day` | Demand and recorded amounts by pickup zone and time |
+| `gold_od_pairs` | Mobility between pickup and dropoff zones |
 
-The Bronze, Silver, and Gold layers will be implemented as Delta tables.
+See the [architecture documentation](docs/architecture/architecture-v1.md) for table grains, keys and measures.
 
-## Implementation Status
+## Orchestration and Dashboard
 
-### Validated
+The [Lakeflow Job](Databricks/Jobs/nyc_taxi_batch_pipeline.json) runs `bronze_ingestion → silver_transformation → gold_analytics`, requiring upstream success. It allows one concurrent run, enables queueing and has no schedule.
 
-- Databricks Serverless notebook execution.
-- Apache Spark DataFrame operations.
-- Unity Catalog schema creation.
-- Managed Volume creation and exploration.
-- Parquet file writing and reading.
-- Delta table creation and SQL querying.
-- GitHub integration through Databricks Git folders.
+The [AI/BI dashboard](Databricks/Dashboards/nyc_taxi_mobility.lvdash.json) includes trip and amount KPIs, daily/hourly/weekday demand, a demand heatmap, pickup geography and origin-destination analysis.
 
-### In Progress
+Distance and duration KPIs use trip-weighted averages. Borough and pickup-zone filters cover both datasets; date and weekday filters apply only to demand. Origin-destination aggregates have no date grain.
 
-- Repository organization and documentation.
-- Data ingestion preparation.
+## Repository Structure
 
-### Planned
+```text
+Databricks/
+  Notebooks/
+    1_bronze_ingestion.ipynb
+    2_silver_transformation.ipynb
+    3_gold_analytics.ipynb
+  Jobs/nyc_taxi_batch_pipeline.json
+  Dashboards/nyc_taxi_mobility.lvdash.json
+docs/
+  architecture/architecture-v1.md
+  learning-log.md
+src/nyc_taxi/ingest.py
+```
 
-- Batch ingestion with file manifests.
-- Bronze Delta ingestion and batch traceability.
-- Silver transformations and quality validation.
-- Gold analytical models and KPIs.
-- Interactive SQL dashboards.
-- Automated workflows using Lakeflow Jobs.
-- Idempotent processing and recovery tests.
+## Reproduction
 
-## Development Principles
+### 1. Download locally
 
-The project follows several engineering principles:
+From the repository root, run the [ingestion script](src/nyc_taxi/ingest.py):
 
-1. Build and validate incrementally.
-2. Separate storage, processing, and orchestration responsibilities.
-3. Preserve raw data for reproducibility.
-4. Implement explicit data quality controls.
-5. Track ingestion metadata and pipeline execution.
-6. Design repeatable and idempotent data processing.
-7. Document architectural decisions and technical limitations.
-8. Version code and configuration using Git.
+```bash
+python src/nyc_taxi/ingest.py
+```
 
-## Project Documentation
+The script sets `YEAR = 2025` and `MONTH = 1`, checks downloads and Parquet signatures, computes SHA-256, and writes a JSON manifest:
 
-- [Architecture V1](docs/architecture/architecture-v1.md)
-- [Learning Log](docs/learning-log.md)
+```text
+data/raw/yellow_tripdata_2025-01.parquet
+data/raw/yellow_tripdata_2025-01.parquet.manifest.json
+```
 
-Additional documentation, tests, and implementation instructions will be added as development progresses.
+Existing Parquet files are reused and revalidated; the manifest is regenerated. Bronze consumes manifest metadata but does not recalculate the uploaded file checksum.
 
-## Project Goal
+### 2. Prepare RAW storage
 
-The final objective is to deliver a demonstrable Data Engineering platform with reliable ingestion, validated transformations, business analytics, automated execution, and documented technical decisions.
+In an accessible `workspace` catalog, create the schema and managed Volume:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS workspace.nyc_taxi;
+CREATE VOLUME IF NOT EXISTS workspace.nyc_taxi.raw_data;
+```
+
+Manually upload the Parquet file, manifest and official `taxi_zone_lookup.csv` to `/Volumes/workspace/nyc_taxi/raw_data/`. The CSV is required by Silver reference diagnostics and the Gold zone dimension.
+
+### 3. Execute the notebooks
+
+Import the notebooks or use a Databricks Git folder. Run [Bronze](Databricks/Notebooks/1_bronze_ingestion.ipynb), then [Silver](Databricks/Notebooks/2_silver_transformation.ipynb), then [Gold](Databricks/Notebooks/3_gold_analytics.ipynb).
+
+Bronze reads the January manifest; Silver hardcodes `PERIOD = "2025-01"`. Some diagnostic SQL also hardcodes January.
+
+Keep `run_tests=false` for Bronze and Silver to match the normal workflow. Core count checks still run; automated execution with `run_tests=true` has not been validated.
+
+### 4. Configure Lakeflow
+
+Use the exported Job JSON to configure a Job. Replace `<WORKSPACE_PREFIX>` in notebook paths with the imported notebook location, verify dependencies, Serverless availability and permissions, then trigger manually.
+
+### 5. Import the dashboard
+
+Import the exported `.lvdash.json` into AI/BI Dashboards, select available SQL compute, verify queries and filter bindings, refresh and publish.
+
+**Workspace adaptation:** reuse `workspace.nyc_taxi` and the RAW path, or adapt references consistently in workspace copies. Notebook paths, compute and permissions depend on the destination workspace. Job and dashboard imports have not been validated in a separate workspace.
+
+## Current Limitations
+
+- Validation covers January 2025 only; multi-month behavior remains unvalidated.
+- Acquisition and RAW upload are outside Lakeflow and require manual steps.
+- Gold tables use full refresh; workflow execution is manually triggered.
+- Databricks Free Edition resource limits apply.
+- Automated execution with `run_tests=true` remains unvalidated.
+- Exported Job and dashboard definitions have not been tested in another workspace.
+- Uploaded-file checksum verification and trip-level deduplication are not implemented.
+- Origin-destination analysis does not support temporal filtering.
+- This portfolio MVP does not claim production readiness.
+
+## Future Roadmap
+
+Planned, not implemented: multi-month ingestion and period parameterization; automated acquisition, upload and scheduling; incremental Gold processing; broader automated tests; Kafka; Airflow; dbt; CI/CD; MLflow.
+
+The project evolved from local Docker/Spark exploration to Databricks. Historical foundation milestones remain documented in the [learning log](docs/learning-log.md).
